@@ -2,6 +2,7 @@
 ob_start();
 ini_set('display_errors', 0);
 require_once __DIR__ . '/../../../includes/bootstrap.php';
+require_once __DIR__ . '/../../inc/office_access.php';
 ob_clean();
 
 if (empty($_SESSION['username'])) { http_response_code(401); die('Unauthorized.'); }
@@ -10,6 +11,7 @@ $enrollmentId = filter_input(INPUT_GET, 'id', FILTER_VALIDATE_INT);
 if (!$enrollmentId) { http_response_code(400); die('Invalid ID.'); }
 
 $userLocation = strtolower($_SESSION['type'] ?? '');
+$locClause    = otrsLocationFilterClause('p.location', otrsAccessibleLocations($userLocation));
 
 try {
     $stmt = $conn->prepare("
@@ -17,10 +19,10 @@ try {
         FROM   otrs_registrations r
         JOIN   otrs_participants  p ON p.id = r.participant_id
         WHERE  r.id              = :eid
-          AND  UPPER(p.location) = UPPER(:loc)
+          AND  {$locClause['sql']}
         LIMIT  1
     ");
-    $stmt->execute([':eid' => $enrollmentId, ':loc' => $userLocation]);
+    $stmt->execute([':eid' => $enrollmentId] + $locClause['params']);
     $row = $stmt->fetch(PDO::FETCH_ASSOC);
 } catch (PDOException $e) {
     error_log('[fo/view_proof_payment] ' . $e->getMessage());

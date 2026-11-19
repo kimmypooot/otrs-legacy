@@ -4,6 +4,7 @@ ini_set('display_errors', 0);
 error_reporting(0);
 
 require_once __DIR__ . '/../../../includes/bootstrap.php';
+require_once __DIR__ . '/../../inc/office_access.php';
 
 ob_clean();
 header('Content-Type: application/json; charset=utf-8');
@@ -44,6 +45,7 @@ if ($orDate && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $orDate)) $orDate = null;
 $remarks = mb_substr(trim($_POST['remarks'] ?? ''), 0, 500);
 
 $userLocation = strtolower($_SESSION['type'] ?? '');
+$locClause    = otrsLocationFilterClause('p.location', otrsAccessibleLocations($userLocation));
 
 try {
     /* Fetch registration — also verifies it belongs to this office */
@@ -52,11 +54,13 @@ try {
         FROM   otrs_registrations r
         JOIN   otrs_participants   p ON p.id = r.participant_id
         WHERE  r.id              = :eid
-          AND  UPPER(p.location) = UPPER(:user_loc)
+          AND  {$locClause['sql']}
         LIMIT  1
     ");
-    $fetchStmt->bindValue(':eid',      $enrollmentId, PDO::PARAM_INT);
-    $fetchStmt->bindValue(':user_loc', $userLocation);
+    $fetchStmt->bindValue(':eid', $enrollmentId, PDO::PARAM_INT);
+    foreach ($locClause['params'] as $key => $val) {
+        $fetchStmt->bindValue($key, $val);
+    }
     $fetchStmt->execute();
     $reg = $fetchStmt->fetch(PDO::FETCH_ASSOC);
 

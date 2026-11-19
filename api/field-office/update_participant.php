@@ -4,6 +4,7 @@ ini_set('display_errors', 0);
 error_reporting(0);
 
 require_once __DIR__ . '/../../../includes/bootstrap.php';
+require_once __DIR__ . '/../../inc/office_access.php';
 
 ob_clean();
 header('Content-Type: application/json; charset=utf-8');
@@ -81,6 +82,7 @@ if ($paymentStatus !== 'paid') {
 }
 
 $userLocation = strtolower($_SESSION['type'] ?? '');
+$locClause    = otrsLocationFilterClause('p.location', otrsAccessibleLocations($userLocation));
 
 try {
     /* Verify enrollment belongs to this office and to the supplied participantId */
@@ -89,11 +91,13 @@ try {
         FROM   otrs_registrations r
         JOIN   otrs_participants   p ON p.id = r.participant_id
         WHERE  r.id              = :eid
-          AND  UPPER(p.location) = UPPER(:user_loc)
+          AND  {$locClause['sql']}
         LIMIT  1
     ");
-    $chk->bindValue(':eid',      $enrollmentId, PDO::PARAM_INT);
-    $chk->bindValue(':user_loc', $userLocation);
+    $chk->bindValue(':eid', $enrollmentId, PDO::PARAM_INT);
+    foreach ($locClause['params'] as $key => $val) {
+        $chk->bindValue($key, $val);
+    }
     $chk->execute();
     $row = $chk->fetch(PDO::FETCH_ASSOC);
 

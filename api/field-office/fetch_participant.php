@@ -4,6 +4,7 @@ ini_set('display_errors', 0);
 error_reporting(0);
 
 require_once __DIR__ . '/../../../includes/bootstrap.php';
+require_once __DIR__ . '/../../inc/office_access.php';
 
 ob_clean();
 header('Content-Type: application/json; charset=utf-8');
@@ -25,6 +26,7 @@ if (!$enrollmentId) {
 }
 
 $userLocation = strtolower($_SESSION['type'] ?? '');
+$locClause    = otrsLocationFilterClause('p.location', otrsAccessibleLocations($userLocation));
 
 try {
     $stmt = $conn->prepare("
@@ -56,11 +58,13 @@ try {
         FROM otrs_registrations r
         JOIN otrs_participants p ON p.id = r.participant_id
         WHERE r.id              = :enrollment_id
-          AND UPPER(p.location) = UPPER(:user_loc)
+          AND {$locClause['sql']}
         LIMIT 1
     ");
     $stmt->bindValue(':enrollment_id', $enrollmentId, PDO::PARAM_INT);
-    $stmt->bindValue(':user_loc',      $userLocation);
+    foreach ($locClause['params'] as $key => $val) {
+        $stmt->bindValue($key, $val);
+    }
     $stmt->execute();
     $participant = $stmt->fetch(PDO::FETCH_ASSOC);
 
