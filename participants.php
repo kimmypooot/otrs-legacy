@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/inc/office_access.php';
 
 if (empty($_SESSION['username'])) {
     header('Location: ../login.php');
@@ -10,6 +11,9 @@ $sessionType = strtolower($_SESSION['type'] ?? '');
 $location    = ($sessionType === 'hrd')
     ? strtolower(filter_input(INPUT_GET, 'location', FILTER_SANITIZE_SPECIAL_CHARS) ?? '')
     : $sessionType;
+$accessibleLocations = ($sessionType === 'hrd')
+    ? ($location !== '' ? [$location] : [])
+    : otrsAccessibleLocations($location);
 $trainingId = filter_input(INPUT_GET, 'id',       FILTER_VALIDATE_INT);
 $filter     = filter_input(INPUT_GET, 'filter',   FILTER_SANITIZE_SPECIAL_CHARS) ?? 'All';
 
@@ -85,9 +89,10 @@ try {
           AND  r.registration_status NOT IN ('cancelled','not qualified')
     ";
     $popParams = [':tid' => $trainingId];
-    if ($location !== '') {
-        $popSql .= " AND UPPER(p.location) = UPPER(:loc)";
-        $popParams[':loc'] = $location;
+    if (!empty($accessibleLocations)) {
+        $locClause = otrsLocationFilterClause('p.location', $accessibleLocations);
+        $popSql    .= ' AND ' . $locClause['sql'];
+        $popParams += $locClause['params'];
     }
     $popStmt = $conn->prepare($popSql);
     $popStmt->execute($popParams);
@@ -128,9 +133,10 @@ try {
     ";
     $params = [':tid' => $trainingId];
 
-    if ($location !== '') {
-        $sql .= " AND UPPER(p.location) = UPPER(:location)";
-        $params[':location'] = $location;
+    if (!empty($accessibleLocations)) {
+        $locClause = otrsLocationFilterClause('p.location', $accessibleLocations);
+        $sql       .= ' AND ' . $locClause['sql'];
+        $params    += $locClause['params'];
     }
 
     if ($filter === 'not qualified') {
@@ -154,9 +160,10 @@ try {
         WHERE  r.training_id = :tid
     ";
     $countParams = [':tid' => $trainingId];
-    if ($location !== '') {
-        $sqlCounts .= " AND UPPER(p.location) = UPPER(:loc)";
-        $countParams[':loc'] = $location;
+    if (!empty($accessibleLocations)) {
+        $locClause   = otrsLocationFilterClause('p.location', $accessibleLocations);
+        $sqlCounts   .= ' AND ' . $locClause['sql'];
+        $countParams += $locClause['params'];
     }
     $stmtCounts = $conn->prepare($sqlCounts);
     $stmtCounts->execute($countParams);
@@ -189,9 +196,10 @@ try {
           AND  w.status = 'waiting'
     ";
     $wlParams = [':tid' => $trainingId];
-    if ($location !== '') {
-        $wlSql .= " AND UPPER(p.location) = UPPER(:loc)";
-        $wlParams[':loc'] = $location;
+    if (!empty($accessibleLocations)) {
+        $locClause = otrsLocationFilterClause('p.location', $accessibleLocations);
+        $wlSql     .= ' AND ' . $locClause['sql'];
+        $wlParams  += $locClause['params'];
     }
     $wlSql .= " ORDER BY w.position ASC";
     $wlStmt = $conn->prepare($wlSql);

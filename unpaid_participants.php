@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/inc/office_access.php';
 
 if (empty($_SESSION['username'])) {
     header('Location: ../login.php');
@@ -10,6 +11,9 @@ $sessionType = strtolower($_SESSION['type'] ?? '');
 $location    = ($sessionType === 'hrd')
     ? strtolower(filter_input(INPUT_GET, 'location', FILTER_SANITIZE_SPECIAL_CHARS) ?? '')
     : $sessionType;
+$accessibleLocations = ($sessionType === 'hrd')
+    ? ($location !== '' ? [$location] : [])
+    : otrsAccessibleLocations($location);
 $trainingId = filter_input(INPUT_GET, 'id',       FILTER_VALIDATE_INT);
 $filter     = filter_input(INPUT_GET, 'filter',   FILTER_SANITIZE_SPECIAL_CHARS) ?? 'All';
 
@@ -104,9 +108,10 @@ try {
     ";
     $params = [':tid' => $trainingId];
 
-    if ($location !== '') {
-        $sql .= " AND UPPER(p.location) = UPPER(:location)";
-        $params[':location'] = $location;
+    if (!empty($accessibleLocations)) {
+        $locClause = otrsLocationFilterClause('p.location', $accessibleLocations);
+        $sql       .= ' AND ' . $locClause['sql'];
+        $params    += $locClause['params'];
     }
 
     if ($filter !== 'All') {

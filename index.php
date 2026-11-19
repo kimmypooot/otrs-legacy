@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/bootstrap.php';
+require_once __DIR__ . '/inc/office_access.php';
 
 $pageTitle      = 'Learning and Development';
 $breadcrumbText = 'HRD';
@@ -7,6 +8,9 @@ $sessionType    = strtolower($_SESSION['type'] ?? '');
 $location       = ($sessionType === 'hrd')
     ? strtolower(filter_input(INPUT_GET, 'location', FILTER_SANITIZE_SPECIAL_CHARS) ?? '')
     : $sessionType;
+$accessibleLocations = ($sessionType === 'hrd')
+    ? ($location !== '' ? [$location] : [])
+    : otrsAccessibleLocations($location);
 
 $titleMap = [
     'hrd'   => ['title' => 'Human Resource Division',              'breadcrumb' => 'HRD'],
@@ -70,8 +74,9 @@ try {
 
 // Office participation summary (FO only)
 $officeSummary = ['paid' => 0, 'pending' => 0, 'promissory' => 0, 'cancelled' => 0, 'total' => 0];
-if ($location && $sessionType !== 'hrd') {
+if (!empty($accessibleLocations) && $sessionType !== 'hrd') {
     try {
+        $locClause = otrsLocationFilterClause('p.location', $accessibleLocations);
         $sStmt = $conn->prepare("
             SELECT
                 SUM(r.payment_status='paid')            AS paid,
@@ -82,11 +87,11 @@ if ($location && $sessionType !== 'hrd') {
             FROM   otrs_registrations r
             JOIN   otrs_participants  p ON p.id = r.participant_id
             JOIN   otrs_trainings     t ON t.id = r.training_id
-            WHERE  UPPER(p.location) = UPPER(:loc)
+            WHERE  {$locClause['sql']}
               AND  t.training_status NOT IN ('completed','cancelled','Rescheduled','rescheduled')
               AND  t.status = 'active'
         ");
-        $sStmt->execute([':loc' => $location]);
+        $sStmt->execute($locClause['params']);
         $officeSummary = array_merge($officeSummary, $sStmt->fetch(PDO::FETCH_ASSOC) ?: []);
     } catch (PDOException $e) { error_log('[index.php officeSummary] ' . $e->getMessage()); }
 }
@@ -104,12 +109,15 @@ function formatTrainingDate(string $start, string $end): string
     } catch (Exception $ex) { return htmlspecialchars($start); }
 }
 
-function renderUserTrainingRows(string $statusFilter, string $locationFilter): void
+function renderUserTrainingRows(string $statusFilter, array $locationFilters): void
 {
-    global $conn;
+    global $conn, $location;
     $sortDir = in_array($statusFilter, ['upcoming', 'ongoing'], true) ? 'ASC' : 'DESC';
+    $locClause = !empty($locationFilters)
+        ? otrsLocationFilterClause('p.location', $locationFilters)
+        : null;
     try {
-        if (!empty($locationFilter)) {
+        if ($locClause) {
             $sql = "
                 SELECT t.id, t.name, t.start_date, t.end_date, t.location, t.mode, t.training_status, t.slots,
                     COALESCE(SUM(p.id IS NOT NULL AND r.payment_status IN ('pending','paid','promissory note')),0) AS participant_status_count,
@@ -123,7 +131,7 @@ function renderUserTrainingRows(string $statusFilter, string $locationFilter): v
                     COALESCE(SUM(p.id IS NOT NULL), 0) AS total_count
                 FROM otrs_trainings AS t
                 LEFT JOIN otrs_registrations AS r ON r.training_id=t.id
-                LEFT JOIN otrs_participants  AS p ON p.id=r.participant_id AND UPPER(p.location)=UPPER(:location)
+                LEFT JOIN otrs_participants  AS p ON p.id=r.participant_id AND {$locClause['sql']}
                 WHERE t.training_status=:status
                 GROUP BY t.id ORDER BY t.start_date $sortDir
             ";
@@ -145,7 +153,11 @@ function renderUserTrainingRows(string $statusFilter, string $locationFilter): v
         }
         $stmt = $conn->prepare($sql);
         $stmt->bindParam(':status', $statusFilter);
-        if (!empty($locationFilter)) $stmt->bindParam(':location', $locationFilter);
+        if ($locClause) {
+            foreach ($locClause['params'] as $key => $val) {
+                $stmt->bindValue($key, $val);
+            }
+        }
         $stmt->execute();
         $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
         if (empty($rows)) return;
@@ -169,7 +181,7 @@ function renderUserTrainingRows(string $statusFilter, string $locationFilter): v
             $listTitle      = $ts === 'cancelled' ? 'Training cancelled'
                             : ($noParticipants    ? 'No participants yet'
                                                   : 'View participant list');
-            $baseUrl        = 'participants.php?id=' . $row['id'] . '&location=' . urlencode($locationFilter);
+            $baseUrl        = 'participants.php?id=' . $row['id'] . '&location=' . urlencode($location);
 
             $cl = static function (int $n, string $filter) use ($baseUrl): string {
                 return $n > 0
@@ -556,7 +568,7 @@ function renderUserTrainingRows(string $statusFilter, string $locationFilter): v
                 </tr>
               </thead>
               <tbody>
-                <?php renderUserTrainingRows($tab['status'], $location); ?>
+                <?php renderUserTrainingRows($tab['status'], $accessibleLocations); ?>
               </tbody>
             </table>
           </div>
