@@ -3,6 +3,7 @@ ob_start();
 ini_set('display_errors', 0);
 
 require_once __DIR__ . '/../../../includes/bootstrap.php';
+require_once __DIR__ . '/../../inc/office_access.php';
 
 ob_clean();
 header('Content-Type: application/json; charset=utf-8');
@@ -41,6 +42,7 @@ if ($remarks === '') {
 $requestedBy  = $_SESSION['name'] ?? $_SESSION['username'];
 $sessionType  = strtolower($_SESSION['type'] ?? '');
 $isHrd        = ($sessionType === 'hrd');
+$locClause    = otrsLocationFilterClause('p.location', otrsAccessibleLocations($sessionType));
 
 try {
     // HRD manages every office, so it isn't scoped to a single location like
@@ -53,15 +55,14 @@ try {
         JOIN   otrs_participants   p ON p.id = r.participant_id
         WHERE  r.id              = :eid
           AND  r.participant_id  = :pid
-          AND  (:is_hrd = 1 OR UPPER(p.location) = UPPER(:user_loc))
+          AND  (:is_hrd = 1 OR {$locClause['sql']})
         LIMIT  1
     ");
     $chk->execute([
         ':eid'      => $enrollmentId,
         ':pid'      => $participantId,
         ':is_hrd'   => $isHrd ? 1 : 0,
-        ':user_loc' => $sessionType,
-    ]);
+    ] + $locClause['params']);
     $enrollment = $chk->fetch(PDO::FETCH_ASSOC);
 
     if (!$enrollment) {

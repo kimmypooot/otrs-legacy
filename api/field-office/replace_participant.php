@@ -2,7 +2,8 @@
 ob_start();
 ini_set('display_errors', 0);
 
-require_once __DIR__ . '/../../includes/bootstrap.php';
+require_once __DIR__ . '/../../../includes/bootstrap.php';
+require_once __DIR__ . '/../../inc/office_access.php';
 
 ob_clean();
 header('Content-Type: application/json; charset=utf-8');
@@ -74,6 +75,7 @@ if ($fname === '' || $lname === '') {
 
 $replacedBy         = $_SESSION['name'] ?? $_SESSION['username'];
 $replacedByLocation = strtolower($_SESSION['type'] ?? '');
+$locClause          = otrsLocationFilterClause('p.location', otrsAccessibleLocations($replacedByLocation));
 
 try {
     // Verify enrollment exists, belongs to the claimed participant, belongs to this office, and is not Cancelled
@@ -84,10 +86,10 @@ try {
         WHERE  r.id              = :eid
           AND  r.participant_id  = :pid
           AND  r.training_id     = :tid
-          AND  UPPER(p.location) = UPPER(:user_loc)
+          AND  {$locClause['sql']}
         LIMIT 1
     ");
-    $check->execute([':eid' => $enrollmentId, ':pid' => $originalParticipantId, ':tid' => $trainingId, ':user_loc' => $replacedByLocation]);
+    $check->execute([':eid' => $enrollmentId, ':pid' => $originalParticipantId, ':tid' => $trainingId] + $locClause['params']);
     $reg = $check->fetch(PDO::FETCH_ASSOC);
 
     if (!$reg) {

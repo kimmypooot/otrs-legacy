@@ -3,6 +3,7 @@ ob_start();
 ini_set('display_errors', 0);
 
 require_once __DIR__ . '/../../../includes/bootstrap.php';
+require_once __DIR__ . '/../../inc/office_access.php';
 
 ob_clean();
 header('Content-Type: application/json; charset=utf-8');
@@ -16,8 +17,10 @@ $sessionType = strtolower($_SESSION['type'] ?? '');
 $location    = ($sessionType === 'hrd')
     ? strtolower(trim($_POST['location'] ?? ''))
     : $sessionType;
+$accessibleLocations = ($sessionType === 'hrd') ? [$location] : otrsAccessibleLocations($location);
 
 try {
+    $locClause = otrsLocationFilterClause('cr.requested_by_location', $accessibleLocations);
     $stmt = $conn->prepare("
         SELECT cr.id,
                cr.enrollment_id,
@@ -39,10 +42,10 @@ try {
         FROM   otrs_cancellation_requests cr
         JOIN   otrs_participants  p ON p.id = cr.participant_id
         JOIN   otrs_trainings     t ON t.id = cr.training_id
-        WHERE  LOWER(cr.requested_by_location) = :location
+        WHERE  {$locClause['sql']}
         ORDER  BY cr.requested_at DESC
     ");
-    $stmt->execute([':location' => $location]);
+    $stmt->execute($locClause['params']);
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
     echo json_encode(['status' => 'success', 'data' => $rows]);
