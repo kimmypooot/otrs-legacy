@@ -4,6 +4,7 @@ ini_set('display_errors', 0);
 error_reporting(0);
 
 require_once __DIR__ . '/../../../includes/bootstrap.php';
+require_once __DIR__ . '/../../inc/office_access.php';
 require_once __DIR__ . '/../../inc/mail_config.php';
 require __DIR__ . '/../../../phpmailer/PHPMailer.php';
 require __DIR__ . '/../../../phpmailer/SMTP.php';
@@ -102,6 +103,7 @@ try {
     $mail->setFrom(MAIL_FROM, MAIL_FROM_NAME);
 
     $userLocation = strtolower($_SESSION['type'] ?? '');
+    $locClause = otrsLocationFilterClause('p.location', otrsAccessibleLocations($userLocation));
 
     foreach ($participants as $participant) {
         $enrollmentId = (int) ($participant['id'] ?? 0);
@@ -113,12 +115,14 @@ try {
                 FROM   otrs_registrations r
                 JOIN   otrs_participants p ON p.id = r.participant_id
                 WHERE  r.id = :eid AND r.training_id = :tid
-                  AND  UPPER(p.location) = UPPER(:user_loc)
+                  AND  {$locClause['sql']}
                 LIMIT  1
             ");
-            $stmtP->bindValue(':eid',      $enrollmentId, PDO::PARAM_INT);
-            $stmtP->bindValue(':tid',      $trainingId,   PDO::PARAM_INT);
-            $stmtP->bindValue(':user_loc', $userLocation);
+            $stmtP->bindValue(':eid', $enrollmentId, PDO::PARAM_INT);
+            $stmtP->bindValue(':tid', $trainingId,   PDO::PARAM_INT);
+            foreach ($locClause['params'] as $key => $val) {
+                $stmtP->bindValue($key, $val);
+            }
             $stmtP->execute();
             $pData = $stmtP->fetch(PDO::FETCH_ASSOC);
         } catch (PDOException $e) {
