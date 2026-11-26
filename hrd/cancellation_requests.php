@@ -29,6 +29,7 @@ $reviewerName = $_SESSION['name'] ?? $_SESSION['username'];
 .status-badge-pending  { background:#fd7e14; color:#fff; }
 .status-badge-approved { background:#198754; color:#fff; }
 .status-badge-rejected { background:#dc3545; color:#fff; }
+.status-badge-reverted { background:#6c757d; color:#fff; }
 .status-badge          { display:inline-block; padding:.25em .65em; border-radius:4px; font-size:.78rem; font-weight:600; }
 
 .filter-tabs { border-bottom:2px solid #dee2e6; margin-bottom:1rem; }
@@ -228,6 +229,7 @@ function statusBadge(st) {
         pending:  '<span class="status-badge status-badge-pending">Pending</span>',
         approved: '<span class="status-badge status-badge-approved">Approved</span>',
         rejected: '<span class="status-badge status-badge-rejected">Rejected</span>',
+        reverted: '<span class="status-badge status-badge-reverted">Reverted</span>',
     };
     return map[st] || `<span class="status-badge" style="background:#6c757d;color:#fff;">${esc(st)}</span>`;
 }
@@ -278,7 +280,11 @@ function loadRequests(status) {
                            <button class="btn btn-danger btn-sm w-100" onclick="openRejectModal(${r.id})">
                                <i class="bi bi-x-circle me-1"></i>Reject
                            </button>`)
-                    : '';
+                    : (r.status === 'approved'
+                        ? `<button class="btn btn-warning btn-sm w-100" onclick="revertRequest(${r.id})">
+                               <i class="bi bi-arrow-counterclockwise me-1"></i>Revert
+                           </button>`
+                        : '');
 
                 const participantCell = r.participant_name
                     ? esc(r.participant_name)
@@ -360,6 +366,39 @@ function approveRequest(requestId) {
     });
 }
 
+/* ── REVERT ─────────────────────────────────────────────────────────── */
+function revertRequest(requestId) {
+    Swal.fire({
+        icon:  'question',
+        title: 'Revert Cancellation?',
+        html:  'This will reinstate the participant\'s registration and take back one training slot.',
+        showCancelButton:   true,
+        confirmButtonText:  '<i class="bi bi-arrow-counterclockwise me-1"></i>Yes, Revert',
+        confirmButtonColor: '#fd7e14',
+        cancelButtonText:   'Go Back',
+        showLoaderOnConfirm: true,
+        preConfirm: () => {
+            const fd = new FormData();
+            fd.append('requestId',      requestId);
+            fd.append('review_remarks', '');
+            fd.append('_csrf', window.csrfToken ?? '');
+            return fetch('api/revert_cancellation.php', { method:'POST', body:fd, headers:{ 'X-CSRF-Token': window.csrfToken ?? '' } })
+                .then(r => r.json())
+                .then(res => {
+                    if (res.status !== 'success') Swal.showValidationMessage(res.message);
+                    return res;
+                })
+                .catch(() => Swal.showValidationMessage('Request failed.'));
+        },
+        allowOutsideClick: () => !Swal.isLoading()
+    }).then(result => {
+        if (result.isConfirmed && result.value?.status === 'success') {
+            Swal.fire({ icon:'success', title:'Reverted!', text:result.value.message, timer:2200, showConfirmButton:false });
+            loadRequests(currentStatusFilter);
+        }
+    });
+}
+
 /* ── REJECT ─────────────────────────────────────────────────────────── */
 function openRejectModal(requestId) {
     $('#rejectRequestId').val(requestId);
@@ -412,6 +451,7 @@ function showHistory(requestId) {
                 submitted: { icon:'bi-send-fill',        color:'#0077b6', label:'Request Submitted' },
                 approved:  { icon:'bi-check-circle-fill', color:'#198754', label:'Approved by HRD'   },
                 rejected:  { icon:'bi-x-circle-fill',     color:'#dc3545', label:'Rejected by HRD'   },
+                reverted:  { icon:'bi-arrow-counterclockwise', color:'#fd7e14', label:'Reverted by HRD' },
             };
             let html = '<div class="history-timeline">';
             res.data.forEach(log => {
