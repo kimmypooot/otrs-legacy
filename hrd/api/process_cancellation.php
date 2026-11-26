@@ -46,6 +46,7 @@ try {
     $fetch = $conn->prepare("
         SELECT cr.*,
                r.payment_status AS current_payment_status,
+               r.registration_status AS current_registration_status,
                CONCAT(p.fname, ' ', COALESCE(NULLIF(p.mname,''),''), ' ', p.lname) AS participant_name,
                p.email AS participant_email,
                t.name AS training_name,
@@ -82,16 +83,20 @@ try {
     // Update the cancellation request record
     $upd = $conn->prepare("
         UPDATE otrs_cancellation_requests SET
-            status         = :status,
-            reviewed_by    = :reviewed_by,
-            reviewed_at    = NOW(),
-            review_remarks = :review_remarks
+            status                         = :status,
+            reviewed_by                    = :reviewed_by,
+            reviewed_at                    = NOW(),
+            review_remarks                 = :review_remarks,
+            pre_cancel_payment_status      = :pre_pay,
+            pre_cancel_registration_status = :pre_reg
         WHERE  id = :id
     ");
     $upd->execute([
         ':status'         => $newStatus,
         ':reviewed_by'    => $reviewedBy,
         ':review_remarks' => $reviewRemarks,
+        ':pre_pay'        => $action === 'approve' ? $req['current_payment_status'] : null,
+        ':pre_reg'        => $action === 'approve' ? $req['current_registration_status'] : null,
         ':id'             => $requestId,
     ]);
 
