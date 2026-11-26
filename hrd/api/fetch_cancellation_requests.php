@@ -19,7 +19,7 @@ if (strtolower($_SESSION['type'] ?? '') !== 'hrd') {
 }
 
 $statusFilter   = trim($_GET['status'] ?? 'all');
-$allowedFilters = ['all', 'pending', 'approved', 'rejected'];
+$allowedFilters = ['all', 'pending', 'approved', 'rejected', 'reverted'];
 if (!in_array($statusFilter, $allowedFilters, true)) {
     $statusFilter = 'all';
 }
@@ -57,7 +57,7 @@ try {
         $params[':status'] = $statusFilter;
     }
 
-    $sql .= " ORDER BY FIELD(cr.status,'pending','approved','rejected'), cr.requested_at DESC";
+    $sql .= " ORDER BY FIELD(cr.status,'pending','approved','rejected','reverted'), cr.requested_at DESC";
 
     $stmt = $conn->prepare($sql);
     $stmt->execute($params);
