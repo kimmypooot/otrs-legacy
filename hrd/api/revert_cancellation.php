@@ -66,6 +66,10 @@ try {
         echo json_encode(['status' => 'error', 'message' => 'The associated registration or participant record no longer exists. This request cannot be reverted.']);
         exit;
     }
+    if ($req['pre_cancel_payment_status'] === null || $req['pre_cancel_registration_status'] === null) {
+        echo json_encode(['status' => 'error', 'message' => 'This cancellation was approved before reversion tracking was added and cannot be auto-reverted. Restore the registration manually.']);
+        exit;
+    }
 
     // Block if a waitlisted participant was already promoted into the slot this cancellation freed.
     $conflict = $conn->prepare("
@@ -104,8 +108,12 @@ try {
         ':eid' => $req['enrollment_id'],
     ]);
 
-    $conn->prepare("UPDATE otrs_trainings SET slots = slots - 1 WHERE id = :tid AND slots > 0")
-         ->execute([':tid' => (int)$req['training_id']]);
+    // Mirror process_cancellation.php's increment guard: only decrement if approval actually
+    // freed a slot (i.e. the registration wasn't already 'cancelled' before it was approved).
+    if ($req['pre_cancel_payment_status'] !== 'cancelled') {
+        $conn->prepare("UPDATE otrs_trainings SET slots = slots - 1 WHERE id = :tid AND slots > 0")
+             ->execute([':tid' => (int)$req['training_id']]);
+    }
 
     $conn->prepare("
         UPDATE otrs_cancellation_requests SET
