@@ -15,3 +15,7 @@ hrd/error_log
 # OS / editor artifacts
 .DS_Store
 Thumbs.db
+
+# Claude Code worktrees / superpowers scratch
+.claude/worktrees/
+.superpowers/
