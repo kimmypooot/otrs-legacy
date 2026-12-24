@@ -92,7 +92,7 @@ $customSlug = $inviteOnly ? otrsSlugify($inviteSlugRaw) : '';
 // ── 2. Whitelist validation ───────────────────────────────────────────────────
 $validTypes  = ['Public-Offered', 'Free', 'Congress-Conducted'];
 $validModes  = ['Face to Face', 'Online', 'Hybrid'];
-$validLevels = ['Leadership and Management', 'Foundation', 'Technical'];
+$validLevels = ['Leadership and Management', 'Foundation', 'Technical', 'Human Resource Management'];
 
 $errors = [];
 

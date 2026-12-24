@@ -540,6 +540,7 @@ try {
                       <option value="Leadership and Management">Leadership and Management</option>
                       <option value="Foundation">Foundation</option>
                       <option value="Technical">Technical</option>
+                      <option value="Human Resource Management">Human Resource Management</option>
                     </select>
                   </div>
                   <div class="col-3">
@@ -765,6 +766,7 @@ try {
                       <option value="Leadership and Management">Leadership and Management</option>
                       <option value="Foundation">Foundation</option>
                       <option value="Technical">Technical</option>
+                      <option value="Human Resource Management">Human Resource Management</option>
                     </select>
                   </div>
                   <div class="col-4">
@@ -878,6 +880,7 @@ try {
                 <option value="Leadership and Management">Leadership and Management</option>
                 <option value="Foundation">Foundation</option>
                 <option value="Technical">Technical</option>
+                <option value="Human Resource Management">Human Resource Management</option>
               </select>
             </div>
             <div class="mb-3">
@@ -940,6 +943,7 @@ try {
                 <option value="Leadership and Management">Leadership and Management</option>
                 <option value="Foundation">Foundation</option>
                 <option value="Technical">Technical</option>
+                <option value="Human Resource Management">Human Resource Management</option>
               </select>
             </div>
             <div class="mb-3">
